@@ -1,0 +1,113 @@
+name: dbt CI Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - 'aws-data-pipeline-kit/dbt/**'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'aws-data-pipeline-kit/dbt/**'
+
+jobs:
+  dbt-test:
+    name: Run dbt Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Cache pip dependencies
+        uses: actions/cache@v3
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-${{ hashFiles('**/requirements.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-
+
+      - name: Install dependencies
+        run: |
+          pip install dbt-core dbt-snowflake
+
+      - name: Check dbt project compiles
+        working-directory: aws-data-pipeline-kit/dbt
+        env:
+          SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+          SNOWFLAKE_USER: ${{ secrets.SNOWFLAKE_USER }}
+          SNOWFLAKE_PASSWORD: ${{ secrets.SNOWFLAKE_PASSWORD }}
+        run: |
+          dbt compile --target dev --profiles-dir .
+
+      - name: Run dbt models
+        working-directory: aws-data-pipeline-kit/dbt
+        env:
+          SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+          SNOWFLAKE_USER: ${{ secrets.SNOWFLAKE_USER }}
+          SNOWFLAKE_PASSWORD: ${{ secrets.SNOWFLAKE_PASSWORD }}
+        run: |
+          dbt run --target dev --profiles-dir .
+
+      - name: Run dbt tests
+        working-directory: aws-data-pipeline-kit/dbt
+        env:
+          SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+          SNOWFLAKE_USER: ${{ secrets.SNOWFLAKE_USER }}
+          SNOWFLAKE_PASSWORD: ${{ secrets.SNOWFLAKE_PASSWORD }}
+        run: |
+          dbt test --target dev --profiles-dir .
+
+      - name: Generate dbt docs
+        working-directory: aws-data-pipeline-kit/dbt
+        run: |
+          dbt docs generate --target dev --profiles-dir . || true
+
+  glue-lint:
+    name: Lint Glue Scripts
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install linting tools
+        run: pip install flake8 black
+
+      - name: Run flake8
+        run: |
+          flake8 aws-data-pipeline-kit/glue/ --max-line-length=120 --ignore=E501,W503
+
+      - name: Check formatting with black
+        run: |
+          black --check aws-data-pipeline-kit/glue/
+
+  security-scan:
+    name: Security Scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install bandit
+        run: pip install bandit
+
+      - name: Run security scan
+        run: |
+          bandit -r aws-data-pipeline-kit/glue/ -ll

@@ -1,0 +1,51 @@
+version: 2
+
+sources:
+  - name: raw_landing
+    description: Raw S3 landing zone tables loaded by AWS Glue jobs
+    schema: raw
+    freshness:
+      warn_after:
+        count: "{{ var('freshness_warn_after_hours') }}"
+        period: hour
+      error_after:
+        count: "{{ var('freshness_error_after_hours') }}"
+        period: hour
+    loaded_at_field: _loaded_at
+    tables:
+      - name: source_events
+        description: Raw events from source system
+
+models:
+  - name: bronze_source_events
+    description: >
+      Bronze layer for source events. Raw data with schema validation and
+      ingestion metadata. No transformations applied.
+    columns:
+      - name: source_id
+        description: Primary key from source system
+        tests:
+          - not_null
+          - unique
+
+      - name: event_type
+        description: Type of event from source
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['INSERT', 'UPDATE', 'DELETE']
+
+      - name: event_timestamp
+        description: Timestamp of the original event
+        tests:
+          - not_null
+
+      - name: _ingested_at
+        description: Timestamp when dbt ingested this record
+        tests:
+          - not_null
+
+      - name: _source_table
+        description: Source table name for lineage tracking
+        tests:
+          - not_null

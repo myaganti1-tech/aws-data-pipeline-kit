@@ -1,0 +1,53 @@
+version: 2
+
+models:
+  - name: silver_events
+    description: >
+      Silver layer for events. Cleaned, deduplicated, and standardized.
+      One row per unique event_id. Type casting and null handling applied.
+      No aggregations or business logic.
+    columns:
+      - name: event_id
+        description: Primary key from source system
+        tests:
+          - not_null
+          - unique
+
+      - name: event_type
+        description: Standardized event type in uppercase
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['INSERT', 'UPDATE', 'DELETE']
+
+      - name: user_id
+        description: User identifier. Defaults to unknown if null in source.
+        tests:
+          - not_null
+
+      - name: event_at
+        description: Event timestamp cast to timestamp_ntz
+        tests:
+          - not_null
+
+      - name: amount
+        description: Transaction amount. Defaults to 0 if null.
+        tests:
+          - not_null
+
+      - name: currency
+        description: Currency code in uppercase. Defaults to USD.
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'JPY']
+
+      - name: status
+        description: Event status. Defaults to PENDING.
+        tests:
+          - not_null
+
+      - name: _ingested_at
+        description: Timestamp when Bronze layer ingested this record
+        tests:
+          - not_null

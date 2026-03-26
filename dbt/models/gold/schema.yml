@@ -1,0 +1,62 @@
+version: 2
+
+models:
+  - name: gold_user_daily_summary
+    description: >
+      Gold layer daily summary of user activity. One row per user per day.
+      Aggregates event counts, amounts, and activity windows.
+      Consumed directly by BI tools and reporting dashboards.
+    columns:
+      - name: user_id
+        description: User identifier
+        tests:
+          - not_null
+
+      - name: event_date
+        description: Calendar date of events (truncated to day)
+        tests:
+          - not_null
+
+      - name: total_events
+        description: Total number of events for this user on this date
+        tests:
+          - not_null
+
+      - name: insert_count
+        description: Number of INSERT events
+        tests:
+          - not_null
+
+      - name: update_count
+        description: Number of UPDATE events
+        tests:
+          - not_null
+
+      - name: delete_count
+        description: Number of DELETE events
+        tests:
+          - not_null
+
+      - name: total_amount_success
+        description: Sum of amount for successful events only
+
+      - name: total_amount_all
+        description: Sum of amount across all events regardless of status
+
+      - name: currencies_used
+        description: Number of distinct currencies used on this date
+
+      - name: first_event_at
+        description: Timestamp of the earliest event for this user on this date
+        tests:
+          - not_null
+
+      - name: last_event_at
+        description: Timestamp of the most recent event for this user on this date
+        tests:
+          - not_null
+
+      - name: _updated_at
+        description: Timestamp when this Gold record was last refreshed by dbt
+        tests:
+          - not_null

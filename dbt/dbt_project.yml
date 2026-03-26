@@ -1,0 +1,35 @@
+name: aws_pipeline_kit
+version: '1.0.0'
+config-version: 2
+
+profile: default
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+models:
+  aws_pipeline_kit:
+    bronze:
+      materialized: table
+      tags: ["bronze"]
+      schema: bronze
+
+    silver:
+      materialized: table
+      tags: ["silver"]
+      schema: silver
+
+    gold:
+      materialized: table
+      tags: ["gold"]
+      schema: gold
+
+vars:
+  freshness_warn_after_hours: 24
+  freshness_error_after_hours: 48
+  min_record_count: 1
