@@ -1,0 +1,160 @@
+# data_quality_config.yml
+# ─────────────────────────────────────────────────────────────────
+# Centralised data quality rules for all pipeline sources.
+# Used by dbt tests and Glue validation scripts.
+# Edit this file to add or adjust quality thresholds per source.
+# ─────────────────────────────────────────────────────────────────
+
+defaults:
+  freshness_warn_hours: 24
+  freshness_error_hours: 48
+  min_record_count: 1
+  null_tolerance_pct: 0       # 0 = zero nulls allowed on required fields
+  duplicate_tolerance_pct: 0  # 0 = zero duplicates allowed on primary keys
+
+sources:
+
+  # ── REST API Sources ─────────────────────────────────────────────
+  workday_employees:
+    ingestion_pattern: rest_api
+    schedule: "0 6 * * *"         # Daily at 6am UTC
+    primary_key: employee_id
+    required_fields:
+      - employee_id
+      - first_name
+      - last_name
+      - email
+      - department
+      - hire_date
+    freshness_warn_hours: 26
+    freshness_error_hours: 50
+    min_record_count: 100
+    accepted_values:
+      status: [ACTIVE, INACTIVE, TERMINATED, ON_LEAVE]
+      employment_type: [FULL_TIME, PART_TIME, CONTRACTOR]
+
+  workday_cost_centers:
+    ingestion_pattern: rest_api
+    schedule: "0 8 * * 1"         # Weekly on Monday
+    primary_key: cost_center_id
+    required_fields:
+      - cost_center_id
+      - cost_center_name
+      - manager_id
+    freshness_warn_hours: 170
+    freshness_error_hours: 200
+    min_record_count: 10
+
+  # ── SFTP Sources ────────────────────────────────────────────────
+  vendor_transactions:
+    ingestion_pattern: sftp
+    schedule: "0 2 * * *"         # Daily at 2am UTC
+    file_pattern: "transactions_*.csv"
+    primary_key: transaction_id
+    required_fields:
+      - transaction_id
+      - transaction_date
+      - amount
+      - currency
+      - vendor_id
+    freshness_warn_hours: 26
+    freshness_error_hours: 50
+    min_record_count: 500
+    accepted_values:
+      currency: [USD, EUR, GBP, CAD, AUD, JPY]
+      status: [PENDING, APPROVED, REJECTED, CANCELLED]
+    numeric_ranges:
+      amount:
+        min: 0
+        max: 10000000
+
+  vendor_products:
+    ingestion_pattern: sftp
+    schedule: "0 3 * * 1"         # Weekly on Monday
+    file_pattern: "products_*.csv"
+    primary_key: product_id
+    required_fields:
+      - product_id
+      - product_name
+      - category
+      - unit_price
+    freshness_warn_hours: 170
+    freshness_error_hours: 200
+    min_record_count: 50
+
+  # ── CDC Sources ─────────────────────────────────────────────────
+  orders_cdc:
+    ingestion_pattern: cdc
+    schedule: "*/15 * * * *"      # Every 15 minutes
+    primary_key: order_id
+    required_fields:
+      - order_id
+      - customer_id
+      - order_date
+      - total_amount
+    freshness_warn_hours: 1
+    freshness_error_hours: 2
+    min_record_count: 0           # 0 is valid for CDC (no changes = no records)
+    accepted_values:
+      order_status: [PENDING, CONFIRMED, SHIPPED, DELIVERED, CANCELLED, REFUNDED]
+
+  customers_cdc:
+    ingestion_pattern: cdc
+    schedule: "*/30 * * * *"      # Every 30 minutes
+    primary_key: customer_id
+    required_fields:
+      - customer_id
+      - email
+      - created_at
+    freshness_warn_hours: 1
+    freshness_error_hours: 2
+    min_record_count: 0
+
+  # ── S3 Batch Sources ────────────────────────────────────────────
+  finance_gl_extract:
+    ingestion_pattern: s3_batch
+    schedule: "0 4 * * *"         # Daily at 4am UTC
+    file_format: csv
+    primary_key: gl_entry_id
+    required_fields:
+      - gl_entry_id
+      - account_code
+      - debit_amount
+      - credit_amount
+      - posting_date
+      - cost_center
+    freshness_warn_hours: 26
+    freshness_error_hours: 50
+    min_record_count: 1000
+    accepted_values:
+      entry_type: [DEBIT, CREDIT, REVERSAL, ACCRUAL]
+
+  inventory_snapshot:
+    ingestion_pattern: s3_batch
+    schedule: "0 1 * * *"         # Daily at 1am UTC
+    file_format: parquet
+    primary_key: inventory_id
+    required_fields:
+      - inventory_id
+      - sku
+      - warehouse_id
+      - quantity_on_hand
+      - snapshot_date
+    freshness_warn_hours: 26
+    freshness_error_hours: 50
+    min_record_count: 100
+    numeric_ranges:
+      quantity_on_hand:
+        min: 0
+        max: 9999999
+
+# ── Alert Routing ─────────────────────────────────────────────────
+alerts:
+  critical_sources:
+    - orders_cdc
+    - customers_cdc
+    - finance_gl_extract
+  routing:
+    critical: pagerduty
+    warning: slack
+    info: log_only
